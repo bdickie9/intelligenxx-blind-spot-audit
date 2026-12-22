@@ -1,0 +1,53 @@
+name: publish-site
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decode site files and drop upload scaffolding
+        run: |
+          set -euo pipefail
+          mkdir -p assets/brand assets/fonts
+          base64 -d _upload/index.html.b64 > index.html
+          for f in $(find _upload/assets -name '*.b64'); do
+            out="${f#_upload/}"; out="${out%.b64}"
+            mkdir -p "$(dirname "$out")"
+            base64 -d "$f" > "$out"
+          done
+          : > .nojekyll
+          rm -rf _upload README.md
+          echo "assets/brand/favicon-32.png 356396322aa33486a814cc5f2bc3d0650df44b92494dfb4c585fdcaa85d881a5" > /tmp/expected.sha
+          sha256sum -c <<'EOF'
+          f303d2ac52431fc3140940273f9d1ef0a2a41cc976b4b35a4d528b982a8c9cf3  index.html
+          a159b32e5ebae663ae8a6270cd27a5ec389026aea5451372977a7e07c7b6ba70  assets/hero-iconic-mark.png
+          532ee1b3b90b482032f7415bcf5091ab17e76f2cb94435161a97ab3a70f6ea3d  assets/x-card-iconic-mark.png
+          16fd286a2824b60b203b11815dad073b843afdfc45e536091eca9feac1dd244c  assets/brand/favicon-180.png
+          356396322aa33486a814cc5f2bc3d0650df44b92494dfb4c585fdcaa85d881a5  assets/brand/favicon-32.png
+          4d163cac7949cf3306f6b3bd0ae63ec3c3ef19433c9ef0bd12d718370049c7a8  assets/brand/favicon.ico
+          dad15283de5ce854b757be30269598386fdebb40b6f604fa8c3845210eabf257  assets/brand/mark-icon-512.png
+          cba472a1e5c30ee432733976632f3eb64522817f3e8b5d36b2e7f997c7674f6d  assets/brand/mark-small-dark.svg
+          498dc34d0fa45288e0ac5345bd385c98bf81c56ee70209aacfb4a22a6510697c  assets/fonts/montserrat.ttf
+          bccf9dda25ddc7fb32217f386e07c72c699a902eed3abcf5665ce4377fdfa33b  assets/fonts/outfit.ttf
+          697a7905c71f7c61d071648bc73449541796af865b51c86a672795f3b452b142  assets/fonts/space-grotesk.ttf
+          EOF
+      - name: Commit decoded site
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -r -q --cached .github || true
+          rm -rf .github
+          git add -A
+          git status --short
+          git commit -m "Publish IntelligenXX Blind Spot Audit site files"
+          git push
+      - name: Enable GitHub Pages on main /
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/$GITHUB_REPOSITORY/pages && echo "pages already configured" || \
+          gh api -X POST repos/$GITHUB_REPOSITORY/pages -f build_type=legacy -f 'source[branch]=main' -f 'source[path]=/'
